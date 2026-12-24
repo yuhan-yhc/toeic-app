@@ -11,6 +11,8 @@ import WrongBook from './pages/WrongBook'
 import Bank, { ImportPage } from './pages/Bank'
 import Words, { WordPage } from './pages/Words'
 import SettingsPage, { AboutPage, RespellHelp } from './pages/Settings'
+import ListeningHome, { ListenSession, P34Session } from './pages/Listening'
+import ReadingHome, { DailyPassage, PassagePage } from './pages/Reading'
 
 interface AppCtx {
   words: WordItem[]
@@ -53,7 +55,8 @@ const TABS = [
   { path: '/', label: '今日', icon: '☀️' },
   { path: '/words', label: '單字', icon: '📖' },
   { path: '/grammar', label: '文法', icon: '✏️' },
-  { path: '/bank', label: '題庫', icon: '📝' },
+  { path: '/listen', label: '聽力', icon: '🎧' },
+  { path: '/read', label: '閱讀', icon: '📄' },
   { path: '/settings', label: '設定', icon: '⚙️' },
 ]
 
@@ -80,7 +83,15 @@ function route(path: string) {
     case 'wrong':
       return { tab: '/grammar', el: <WrongBook /> }
     case 'bank':
-      return seg[1] === 'import' ? { tab: '/bank', el: <ImportPage /> } : { tab: '/bank', el: <Bank /> }
+      return seg[1] === 'import' ? { tab: '/grammar', el: <ImportPage /> } : { tab: '/grammar', el: <Bank /> }
+    case 'listen':
+      if (!seg[1]) return { tab: '/listen', el: <ListeningHome /> }
+      if (seg[1] === 'set') return { tab: '/listen', el: <P34Session key={seg[2]} id={seg[2] ?? ''} />, full: true }
+      return { tab: '/listen', el: <ListenSession key={seg[1]} mode={seg[1]} />, full: true }
+    case 'read':
+      if (!seg[1]) return { tab: '/read', el: <ReadingHome /> }
+      if (seg[1] === 'daily') return { tab: '/read', el: <DailyPassage />, full: true }
+      return { tab: '/read', el: <PassagePage key={seg[1]} id={seg[1]} />, full: true }
     case 'settings':
       return { tab: '/settings', el: <SettingsPage /> }
     case 'about':

@@ -67,9 +67,24 @@ Ans: B`)
 describe('makePlan', () => {
   it('fits a 15-minute day', () => {
     const p = makePlan({ minutes: 15, maxNew: 10, dueVocab: 30, done: { rev: 0, neu: 0, q: 0 } })
-    expect(p.questionsTarget).toBe(6)
+    expect(p.questionsTarget).toBe(4)
+    expect(p.listenTarget).toBe(6)
+    expect(p.readTarget).toBe(1)
     expect(p.reviewsTarget).toBe(30)
-    expect(p.newTarget).toBe(10)
+    expect(p.newTarget).toBe(6)
+    // everything together stays inside the 15 minutes
+    const secs = p.questionsTarget * 45 + p.listenTarget * 30 + p.readTarget * 150 + p.reviewsTarget * 8 + p.newTarget * 25
+    expect(secs).toBeLessThanOrEqual(15 * 60)
+  })
+
+  it('skips reading on short days and still leaves time for words', () => {
+    for (const minutes of [5, 10]) {
+      const p = makePlan({ minutes, maxNew: 10, dueVocab: 0, done: { rev: 0, neu: 0, q: 0 } })
+      expect(p.readTarget).toBe(0)
+      expect(p.listenTarget).toBeGreaterThanOrEqual(2)
+      expect(p.newTarget).toBeGreaterThan(0)
+    }
+    expect(makePlan({ minutes: 30, maxNew: 10, dueVocab: 0, done: { rev: 0, neu: 0, q: 0 } }).readTarget).toBe(2)
   })
 
   it('cuts new words when reviews pile up', () => {
@@ -78,11 +93,15 @@ describe('makePlan', () => {
     expect(p.remainingReviews).toBeLessThan(200)
   })
 
-  it('counts what is already done', () => {
+  it('counts what is already done, including old day rows without listening fields', () => {
     const p = makePlan({ minutes: 15, maxNew: 10, dueVocab: 5, done: { rev: 25, neu: 4, q: 6 } })
     expect(p.remainingReviews).toBe(5)
-    expect(p.remainingNew).toBe(6)
+    expect(p.remainingNew).toBe(2)
     expect(p.remainingQuestions).toBe(0)
+    expect(p.remainingListen).toBe(6)
+    const q = makePlan({ minutes: 15, maxNew: 10, dueVocab: 5, done: { rev: 0, neu: 0, q: 0, lis: 4, rd: 1 } })
+    expect(q.remainingListen).toBe(2)
+    expect(q.remainingRead).toBe(0)
   })
 })
 

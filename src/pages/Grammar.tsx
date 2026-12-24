@@ -3,7 +3,7 @@ import { go } from '../App'
 import { Header, Progress } from '../components/ui'
 import { PART5_STEPS, TOPICS, TOPIC_BY_ID, type NoteSection } from '../content/grammar'
 import { db } from '../lib/db'
-import { dueQuestionCards, topicStats, type TopicStat } from '../lib/study'
+import { areaOf, dueQuestionCards, topicStats, type TopicStat } from '../lib/study'
 
 function Notes({ s }: { s: NoteSection }) {
   return (
@@ -36,7 +36,8 @@ export default function GrammarHome() {
   useEffect(() => {
     ;(async () => {
       setStats(await topicStats())
-      const [due, all] = await Promise.all([dueQuestionCards(), db.cards.where('kind').equals('q').count()])
+      const [due, cards] = await Promise.all([dueQuestionCards(), db.cards.where('kind').equals('q').toArray()])
+      const all = cards.filter((c) => areaOf(c.ref) === 'grammar').length
       setWrong({ due: due.length, all })
     })()
   }, [])
@@ -60,6 +61,17 @@ export default function GrammarHome() {
             <div className="muted">
               {wrong.all} 題 · 今天該複習 {wrong.due} 題
             </div>
+          </div>
+          <span className="chev">›</span>
+        </div>
+      </div>
+
+      <div className="card task" onClick={() => go('/bank')}>
+        <div className="task-head">
+          <span className="task-icon">📝</span>
+          <div className="grow">
+            <div className="task-title">題庫（匯入的題目）</div>
+            <div className="muted">把官方試題書等自己的題目貼進來練習</div>
           </div>
           <span className="chev">›</span>
         </div>

@@ -16,9 +16,17 @@ export async function dueVocabCards(now = new Date()): Promise<CardRow[]> {
   return rows.filter((r) => r.kind !== 'q').sort((a, b) => a.due - b.due)
 }
 
-export async function dueQuestionCards(now = new Date()): Promise<CardRow[]> {
+/** Which part of the app a question id belongs to: g:/u: grammar, l2:/l3: listening, r6:/r7: reading. */
+export type Area = 'grammar' | 'listen' | 'read'
+export function areaOf(qid: string): Area {
+  if (qid.startsWith('l')) return 'listen'
+  if (qid.startsWith('r')) return 'read'
+  return 'grammar'
+}
+
+export async function dueQuestionCards(now = new Date(), area: Area | null = 'grammar'): Promise<CardRow[]> {
   const rows = await db.cards.where('due').below(nextDayStart(now)).toArray()
-  return rows.filter((r) => r.kind === 'q').sort((a, b) => a.due - b.due)
+  return rows.filter((r) => r.kind === 'q' && (area === null || areaOf(r.ref) === area)).sort((a, b) => a.due - b.due)
 }
 
 export async function todayMinutes(settings: Settings): Promise<number> {
@@ -29,13 +37,15 @@ export interface TodayStatus {
   day: string
   minutes: number
   plan: Plan
-  done: { rev: number; neu: number; q: number; qok: number }
+  done: { rev: number; neu: number; q: number; qok: number; lis: number; lisok: number; rd: number }
   dueVocab: number
   dueQuestions: number
   streak: number
 }
 
-export async function todayStatus(settings: Settings, extra = { neu: 0, q: 0 }): Promise<TodayStatus> {
+export interface Extra { neu: number; q: number; lis: number }
+
+export async function todayStatus(settings: Settings): Promise<TodayStatus> {
   const day = dayKey()
   const [done, due, dueQ, minutes, days] = await Promise.all([
     getDay(day),
@@ -44,13 +54,15 @@ export async function todayStatus(settings: Settings, extra = { neu: 0, q: 0 }):
     todayMinutes(settings),
     db.days.toArray(),
   ])
-  const extraToday = await getKV<{ neu: number; q: number }>(`extra:${day}`, { neu: 0, q: 0 })
+  const extraToday: Extra = { neu: 0, q: 0, lis: 0, ...(await getKV<Partial<Extra>>(`extra:${day}`, {})) }
   const plan = makePlan({ minutes, maxNew: settings.maxNew, dueVocab: due.length, done })
-  plan.newTarget += extraToday.neu + extra.neu
+  plan.newTarget += extraToday.neu
   plan.remainingNew = Math.max(0, plan.newTarget - done.neu)
-  plan.questionsTarget += extraToday.q + extra.q
+  plan.questionsTarget += extraToday.q
   plan.remainingQuestions = Math.max(0, plan.questionsTarget - done.q)
-  const active = new Set(days.filter((d) => d.rev + d.neu + d.q > 0).map((d) => d.day))
+  plan.listenTarget += extraToday.lis
+  plan.remainingListen = Math.max(0, plan.listenTarget - done.lis)
+  const active = new Set(days.filter((d) => d.rev + d.neu + d.q + (d.lis ?? 0) + (d.rd ?? 0) > 0).map((d) => d.day))
   return {
     day,
     minutes,
@@ -170,11 +182,14 @@ export async function wrongQuestions(onlyDue: boolean): Promise<QItem[]> {
  * Record an answer. A miss creates (or resets) a review card so the question comes back;
  * an answer to a question that already has a card moves that card along.
  */
-export async function recordAnswer(q: QItem, choice: number) {
+export async function recordAnswer(q: { id: string; ans: number | null }, choice: number) {
   const ok = choice === q.ans
   const now = new Date()
   await db.qlog.add({ qid: q.id, ok: ok ? 1 : 0, choice, at: now.getTime() })
-  await bumpDay(dayKey(now), { q: 1, qok: ok ? 1 : 0 })
+  const area = areaOf(q.id)
+  // reading counts whole passages (see finishPassage), not single questions
+  if (area === 'grammar') await bumpDay(dayKey(now), { q: 1, qok: ok ? 1 : 0 })
+  else if (area === 'listen') await bumpDay(dayKey(now), { lis: 1, lisok: ok ? 1 : 0 })
   const id = questionCardId(q.id)
   const existing = await db.cards.get(id)
   if (existing) {

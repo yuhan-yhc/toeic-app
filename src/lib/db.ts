@@ -38,7 +38,8 @@ export interface UserWord {
 
 export interface QLog { id?: number; qid: string; ok: 0 | 1; choice: number; at: number }
 export interface VLog { id?: number; cardId: string; rating: number; at: number }
-export interface DayRow { day: string; rev: number; neu: number; q: number; qok: number }
+/** Per-day counters. lis/lisok/rd were added later, so old rows may lack them. */
+export interface DayRow { day: string; rev: number; neu: number; q: number; qok: number; lis?: number; lisok?: number; rd?: number }
 export interface QSet { id: string; name: string; created: number; count: number }
 export interface UQuestion {
   id: string
@@ -95,12 +96,13 @@ export async function bumpDay(day: string, patch: Partial<Omit<DayRow, 'day'>>) 
   await db.transaction('rw', db.days, async () => {
     const row = (await db.days.get(day)) ?? { day, rev: 0, neu: 0, q: 0, qok: 0 }
     for (const [k, v] of Object.entries(patch)) {
-      ;(row as unknown as Record<string, number>)[k] += v as number
+      const r = row as unknown as Record<string, number>
+      r[k] = (r[k] ?? 0) + (v as number)
     }
     await db.days.put(row)
   })
 }
 
-export async function getDay(day: string): Promise<DayRow> {
-  return (await db.days.get(day)) ?? { day, rev: 0, neu: 0, q: 0, qok: 0 }
+export async function getDay(day: string): Promise<Required<DayRow>> {
+  return { day, rev: 0, neu: 0, q: 0, qok: 0, lis: 0, lisok: 0, rd: 0, ...(await db.days.get(day)) }
 }

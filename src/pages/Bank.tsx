@@ -49,7 +49,7 @@ export default function Bank() {
 
   return (
     <div>
-      <Header title="題庫" />
+      <Header title="題庫" onBack={() => go('/grammar')} />
       <div className="card">
         <p>
           把你手上的題目（例如買的多益題本）貼進來練習。題目只存在這支手機裡，不會上傳。
